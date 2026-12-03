@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+chrome-extension/node_modules/
+
+# Python environments & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+*.spec.bak
+
+# Local databases & runtime files
+*.db
+*.sqlite
+*.sqlite3
+*.log
+momentum_tracker_config.json
+tracker_buffer.db
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+frontend/.env
+frontend/.env.local
+windows-tracker/.env
+
+# Build outputs
+frontend/dist/
+frontend/build/
+windows-tracker/dist/
+windows-tracker/build/
+chrome-extension/dist/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

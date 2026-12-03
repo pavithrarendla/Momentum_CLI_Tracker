@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Momentum Tracker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <div class="brand">
+          <div class="logo-mark">M</div>
+          <div>
+            <h1>Momentum</h1>
+            <p class="subtitle">Browser Activity Tracker</p>
+          </div>
+        </div>
+        <span id="statusPill" class="pill pill-paused">Paused</span>
+      </header>
+
+      <section class="current-card">
+        <div class="label">CURRENT ACTIVE WEBSITE</div>
+        <div id="currentDomain" class="domain">No active website</div>
+        <div class="meta-row">
+          <span id="currentTimer">00:00</span>
+          <span id="queueCount">0 queued</span>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="toggleBtn" class="btn btn-primary" type="button">Pause Tracking</button>
+        <button id="syncBtn" class="btn btn-secondary" type="button">Sync Now</button>
+      </div>
+
+      <section class="section">
+        <div class="section-head">
+          <span>TODAY'S BROWSER USAGE</span>
+          <span id="todayTotal" class="mono">0m</span>
+        </div>
+        <div id="usageList" class="usage-list">
+          <p class="empty">Active tab domains will appear here.</p>
+        </div>
+      </section>
+
+      <section class="section">
+        <details id="connectPanel">
+          <summary class="section-head clickable">
+            <span id="connectionLabel">CONNECTION & DEVICE TOKEN</span>
+            <span class="chevron">▾</span>
+          </summary>
+          <form id="configForm" class="config-form">
+            <label>
+              <span>API Base URL</span>
+              <input id="apiUrlInput" type="url" placeholder="http://localhost:8000/api/v1" required />
+            </label>
+            <label>
+              <span>Chrome Extension Token (mmt_...)</span>
+              <input id="tokenInput" type="password" placeholder="Paste token from Activity Tracking" />
+            </label>
+            <button type="submit" class="btn btn-primary full">Save &amp; Connect</button>
+            <p id="connectMsg" class="hint"></p>
+          </form>
+        </details>
+      </section>
+
+      <footer class="footer">
+        <button id="openDashboardBtn" class="btn btn-outline full" type="button">
+          Open Momentum Dashboard ↗
+        </button>
+        <p class="privacy-note">
+          <strong>Privacy First:</strong> Only the active foreground domain (hostname) and duration
+          are recorded. Background tabs, full URLs, passwords, and page content are never collected.
+        </p>
+      </footer>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

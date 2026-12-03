@@ -1,0 +1,14 @@
+.git/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.venv/
+venv/
+__pycache__/
+*.db
+*.sqlite3
+.env
+.env.*
+!.env.example
+windows-tracker/dist/
+windows-tracker/build/
