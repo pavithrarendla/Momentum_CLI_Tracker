@@ -15,8 +15,23 @@ import type {
   TrackingSettings,
 } from '@/types'
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL || '').trim() || 'http://localhost:8000/api/v1'
+export function resolveApiBaseUrl(rawUrl = import.meta.env.VITE_API_BASE_URL || ''): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '')
+  if (!trimmed) {
+    return 'http://localhost:8000/api/v1'
+  }
+  let normalized = trimmed
+  if (!normalized.startsWith('/') && !/^https?:\/\//i.test(normalized)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(normalized)
+    normalized = `${isLocal ? 'http' : 'https'}://${normalized}`
+  }
+  if (!/\/api\/v1$/i.test(normalized)) {
+    normalized = `${normalized}/api/v1`
+  }
+  return normalized
+}
+
+export const API_BASE_URL = resolveApiBaseUrl()
 
 export const TOKEN_STORAGE_KEY = 'momentum_access_token'
 
@@ -66,7 +81,16 @@ export function extractApiError(err: unknown, fallback = 'Something went wrong')
 // Auth & Account
 // ---------------------------------------------------------------------------
 export const authApi = {
-  getConfig: () => apiClient.get<{ supabase_configured: boolean; local_dev_auth_enabled: boolean; app_env: string }>('/auth/config').then((r) => r.data),
+  getConfig: () =>
+    apiClient
+      .get<{
+        supabase_configured: boolean
+        supabase_url?: string
+        supabase_anon_key?: string
+        local_dev_auth_enabled: boolean
+        app_env: string
+      }>('/auth/config')
+      .then((r) => r.data),
   createDevSession: (email: string, full_name?: string) =>
     apiClient
       .post<{ access_token: string; user_id: string; email: string; full_name: string }>(

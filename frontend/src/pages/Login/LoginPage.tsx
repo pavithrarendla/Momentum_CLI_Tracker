@@ -8,7 +8,7 @@ import { MomentumOrbit3D } from '@/components/three/MomentumOrbit3D'
 import { useAuth } from '@/context/AuthContext'
 
 export function LoginPage() {
-  const { signIn, requestPasswordReset, authMode } = useAuth()
+  const { signIn, requestPasswordReset, authMode, isLoading } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
@@ -87,7 +87,7 @@ export function LoginPage() {
                 : 'Enter your account email to receive a secure Supabase recovery link.'}
             </p>
 
-            {authMode === 'local_dev' && (
+            {!isLoading && authMode === 'local_dev' && (
               <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-800">
                 <strong>Local Development Mode:</strong> Supabase credentials are not configured in{' '}
                 <code className="font-mono">frontend/.env</code> yet. Sign in with any valid email &

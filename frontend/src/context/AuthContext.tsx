@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { authApi, extractApiError, getAuthToken, setAuthToken } from '@/services/api'
-import { isSupabaseConfigured, supabase } from '@/services/supabase'
+import { configureSupabaseClient, getSupabaseClient } from '@/services/supabase'
 import type { Profile, TrackingDevice, TrackingSettings } from '@/types'
 
 interface AuthContextValue {
@@ -26,7 +27,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [trackingSettings, setTrackingSettings] = useState<TrackingSettings | null>(null)
   const [devices, setDevices] = useState<TrackingDevice[]>([])
-  const authMode: 'supabase' | 'local_dev' = isSupabaseConfigured ? 'supabase' : 'local_dev'
+  const [authMode, setAuthMode] = useState<'supabase' | 'local_dev'>(() =>
+    getSupabaseClient() ? 'supabase' : 'local_dev'
+  )
+  const configPromiseRef = useRef<Promise<SupabaseClient | null> | null>(null)
+
+  const resolveSupabaseClient = useCallback(async (): Promise<SupabaseClient | null> => {
+    const existing = getSupabaseClient()
+    if (existing) {
+      setAuthMode('supabase')
+      return existing
+    }
+
+    if (!configPromiseRef.current) {
+      configPromiseRef.current = authApi
+        .getConfig()
+        .then((cfg) => {
+          if (cfg?.supabase_configured && cfg.supabase_url && cfg.supabase_anon_key) {
+            const configured = configureSupabaseClient(cfg.supabase_url, cfg.supabase_anon_key)
+            if (configured) {
+              setAuthMode('supabase')
+            }
+            return configured
+          }
+          return null
+        })
+        .catch(() => {
+          configPromiseRef.current = null
+          return null
+        })
+    }
+
+    return configPromiseRef.current
+  }, [])
 
   const refreshAccount = useCallback(async () => {
     const token = getAuthToken()
@@ -51,11 +84,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true
+    let unsubscribe: (() => void) | undefined
 
     async function bootstrap() {
       try {
-        if (isSupabaseConfigured && supabase) {
-          const { data } = await supabase.auth.getSession()
+        const client = await resolveSupabaseClient()
+        if (!active) return
+
+        if (client) {
+          const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+            const nextToken = session?.access_token || null
+            setAuthToken(nextToken)
+            if (nextToken) {
+              void refreshAccount()
+            } else {
+              setProfile(null)
+              setTrackingSettings(null)
+              setDevices([])
+            }
+          })
+          unsubscribe = () => sub.subscription.unsubscribe()
+
+          const { data } = await client.auth.getSession()
           const accessToken = data.session?.access_token || null
           setAuthToken(accessToken)
           if (accessToken) {
@@ -72,35 +122,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    bootstrap()
-
-    if (isSupabaseConfigured && supabase) {
-      const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-        const nextToken = session?.access_token || null
-        setAuthToken(nextToken)
-        if (nextToken) {
-          void refreshAccount()
-        } else {
-          setProfile(null)
-          setTrackingSettings(null)
-          setDevices([])
-        }
-      })
-      return () => {
-        active = false
-        sub.subscription.unsubscribe()
-      }
-    }
+    void bootstrap()
 
     return () => {
       active = false
+      unsubscribe?.()
     }
-  }, [refreshAccount])
+  }, [refreshAccount, resolveSupabaseClient])
 
   const signIn = useCallback(
     async (email: string, password: string) => {
-      if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+      const client = await resolveSupabaseClient()
+      if (client) {
+        const { data, error } = await client.auth.signInWithPassword({ email, password })
         if (error) throw new Error(error.message)
         if (data.session?.access_token) {
           setAuthToken(data.session.access_token)
@@ -123,13 +157,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(extractApiError(err, 'Unable to sign in'))
       }
     },
-    [refreshAccount]
+    [refreshAccount, resolveSupabaseClient]
   )
 
   const signUp = useCallback(
     async (email: string, password: string, fullName: string) => {
-      if (isSupabaseConfigured && supabase) {
-        const { data, error } = await supabase.auth.signUp({
+      const client = await resolveSupabaseClient()
+      if (client) {
+        const { data, error } = await client.auth.signUp({
           email,
           password,
           options: {
@@ -158,12 +193,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(extractApiError(err, 'Unable to register account'))
       }
     },
-    [refreshAccount]
+    [refreshAccount, resolveSupabaseClient]
   )
 
   const signOut = useCallback(async () => {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut()
+    const client = getSupabaseClient()
+    if (client) {
+      await client.auth.signOut()
     }
     setAuthToken(null)
     setProfile(null)
@@ -171,28 +207,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setDevices([])
   }, [])
 
-  const requestPasswordReset = useCallback(async (email: string) => {
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      })
-      if (error) throw new Error(error.message)
-      return
-    }
-    // Clear explanation in local dev mode
-    throw new Error(
-      'Password reset emails require Supabase Auth configuration in frontend/.env (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
-    )
-  }, [])
+  const requestPasswordReset = useCallback(
+    async (email: string) => {
+      const client = await resolveSupabaseClient()
+      if (client) {
+        const { error } = await client.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        })
+        if (error) throw new Error(error.message)
+        return
+      }
+      // Clear explanation in local dev mode
+      throw new Error(
+        'Password reset emails require Supabase Auth configuration on the backend (SUPABASE_URL and SUPABASE_ANON_KEY) or frontend/.env.'
+      )
+    },
+    [resolveSupabaseClient]
+  )
 
-  const updatePassword = useCallback(async (newPassword: string) => {
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.updateUser({ password: newPassword })
-      if (error) throw new Error(error.message)
-      return
-    }
-    throw new Error('Configure Supabase Auth to update managed account passwords.')
-  }, [])
+  const updatePassword = useCallback(
+    async (newPassword: string) => {
+      const client = await resolveSupabaseClient()
+      if (client) {
+        const { error } = await client.auth.updateUser({ password: newPassword })
+        if (error) throw new Error(error.message)
+        return
+      }
+      throw new Error('Configure Supabase Auth to update managed account passwords.')
+    },
+    [resolveSupabaseClient]
+  )
 
   return (
     <AuthContext.Provider

@@ -8,7 +8,7 @@ import { MomentumOrbit3D } from '@/components/three/MomentumOrbit3D'
 import { useAuth } from '@/context/AuthContext'
 
 export function RegisterPage() {
-  const { signUp, authMode } = useAuth()
+  const { signUp, authMode, isLoading } = useAuth()
   const navigate = useNavigate()
 
   const [fullName, setFullName] = useState('')
@@ -122,7 +122,7 @@ export function RegisterPage() {
                   Get started with Momentum — you will configure goals and tracking preferences next.
                 </p>
 
-                {authMode === 'local_dev' && (
+                {!isLoading && authMode === 'local_dev' && (
                   <div className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-800">
                     <strong>Local Dev Mode Active:</strong> Creates a local workspace backed by the
                     FastAPI database. Configure Supabase env vars to enable live cloud auth.

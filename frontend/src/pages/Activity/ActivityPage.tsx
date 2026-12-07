@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge, Input, Skeleton } from '@/components/ui/Primitives'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/context/ToastContext'
-import { activitiesApi, authApi, extractApiError, goalsApi } from '@/services/api'
+import { API_BASE_URL, activitiesApi, authApi, extractApiError, goalsApi } from '@/services/api'
 import type { ActivityLog, ActivityRule, CategoryType, Goal, TrackingDevice } from '@/types'
 import { CATEGORY_META, formatDuration, formatTimeShort, getBrowserTimezone } from '@/utils/format'
 
@@ -149,8 +149,7 @@ export function ActivityPage() {
     }
   }
 
-  const apiBaseUrl =
-    (import.meta.env.VITE_API_BASE_URL || '').trim() || 'http://localhost:8000/api/v1'
+  const apiBaseUrl = API_BASE_URL
 
   const handleCreateDevice = async (e: React.FormEvent) => {
     e.preventDefault()

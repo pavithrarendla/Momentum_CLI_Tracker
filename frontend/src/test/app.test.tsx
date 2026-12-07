@@ -7,7 +7,7 @@ import { AppRoutes } from '@/App'
 import { AuthProvider } from '@/context/AuthContext'
 import { ToastProvider } from '@/context/ToastContext'
 import { FocusTimerProvider } from '@/context/FocusTimerContext'
-import { apiClient, setAuthToken } from '@/services/api'
+import { apiClient, resolveApiBaseUrl, setAuthToken } from '@/services/api'
 
 function renderAt(initialRoute: string) {
   return render(
@@ -344,5 +344,44 @@ describe('Momentum Frontend Critical Flows', () => {
     expect(await screen.findByText(/Analytics & Reports/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /monthly/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /daily/i })).toBeInTheDocument()
+  })
+
+  it('normalizes Render and custom API base URLs consistently', () => {
+    expect(resolveApiBaseUrl('')).toBe('http://localhost:8000/api/v1')
+    expect(resolveApiBaseUrl('https://momentum-api.onrender.com')).toBe(
+      'https://momentum-api.onrender.com/api/v1'
+    )
+    expect(resolveApiBaseUrl('https://momentum-api.onrender.com/')).toBe(
+      'https://momentum-api.onrender.com/api/v1'
+    )
+    expect(resolveApiBaseUrl('https://momentum-api.onrender.com/api/v1/')).toBe(
+      'https://momentum-api.onrender.com/api/v1'
+    )
+    expect(resolveApiBaseUrl('momentum-api.onrender.com')).toBe(
+      'https://momentum-api.onrender.com/api/v1'
+    )
+  })
+
+  it('loads public Supabase config from /auth/config when VITE_SUPABASE_* vars are omitted', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/auth/config') {
+        return {
+          data: {
+            supabase_configured: true,
+            supabase_url: 'https://demo-runtime.supabase.co',
+            supabase_anon_key: 'demo-runtime-anon-key',
+            local_dev_auth_enabled: false,
+            app_env: 'production',
+          },
+        } as any
+      }
+      return { data: [] } as any
+    })
+
+    renderAt('/login')
+    expect(await screen.findByText(/Sign in to Momentum/i)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText(/Local Development Mode/i)).not.toBeInTheDocument()
+    })
   })
 })

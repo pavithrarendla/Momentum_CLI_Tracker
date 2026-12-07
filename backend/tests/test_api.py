@@ -348,3 +348,67 @@ def test_ai_three_features_fallback_caching_and_plan_approval(client):
     )
     assert approved.status_code == 201
     assert approved.json()["tasks_total"] == len(tasks_to_create)
+
+
+def test_cors_normalization_and_public_auth_config(client, monkeypatch):
+    import re
+    from app.core.config import Settings, get_settings
+
+    s = Settings(
+        cors_origins_raw="https://momentum-web.onrender.com/, https://*.preview.onrender.com/",
+        cors_origin_regex_raw=r"^https://custom-[a-z]+\.example\.com$",
+    )
+    assert s.cors_origins == ["https://momentum-web.onrender.com"]
+    regex = re.compile(s.cors_origin_regex)
+    assert regex.match("https://pr-12.preview.onrender.com")
+    assert regex.match("https://custom-app.example.com")
+    assert regex.match("chrome-extension://" + "a" * 32)
+    assert not regex.match("https://evil.com")
+
+    monkeypatch.setenv("SUPABASE_URL", "https://demo-ref.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "public-anon-key-value")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "super-secret-jwt-do-not-leak")
+    get_settings.cache_clear()
+    try:
+        resp = client.get("/api/v1/auth/config")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["supabase_configured"] is True
+        assert body["supabase_url"] == "https://demo-ref.supabase.co"
+        assert body["supabase_anon_key"] == "public-anon-key-value"
+        assert "super-secret-jwt-do-not-leak" not in str(body)
+    finally:
+        monkeypatch.delenv("SUPABASE_URL", raising=False)
+        monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
+        monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+        get_settings.cache_clear()
+
+
+def test_cors_middleware_allows_render_regex_origin(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.core.config import get_settings
+    from app.main import create_app
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://custom-site.example.com/")
+    monkeypatch.setenv("CORS_ORIGIN_REGEX", r"^https://momentum-[a-z0-9-]+\.onrender\.com$")
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        with TestClient(app) as tc:
+            allowed = tc.get(
+                "/health",
+                headers={"Origin": "https://momentum-web-pr-42.onrender.com"},
+            )
+            assert allowed.status_code == 200
+            assert (
+                allowed.headers.get("access-control-allow-origin")
+                == "https://momentum-web-pr-42.onrender.com"
+            )
+
+            blocked = tc.get("/health", headers={"Origin": "https://evil.example.net"})
+            assert blocked.status_code == 200
+            assert blocked.headers.get("access-control-allow-origin") is None
+    finally:
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        monkeypatch.delenv("CORS_ORIGIN_REGEX", raising=False)
+        get_settings.cache_clear()

@@ -66,25 +66,27 @@ Both local tracking components work identically against local development (`http
 
 ## 4. Production Cloud Deployment
 
-### A. Deploy FastAPI Backend to Render
+### A. One-Blueprint Deploy (Both Backend & Frontend on Render — Recommended)
 
-1. Push this repository to GitHub.
-2. In [Render](https://render.com), click **New → Blueprint** and point to `deployment/render.yaml` (or create a **Web Service** using Docker with Context `backend/` and Dockerfile `backend/Dockerfile`).
-3. Configure the following Environment Variables in Render:
-   - `APP_ENV=production`
-   - `ALLOW_LOCAL_DEV_AUTH=false`
-   - `CORS_ORIGINS=https://your-frontend.vercel.app`
-   - `DATABASE_URL=postgresql+psycopg://postgres:PASSWORD@db.PROJECT_REF.supabase.co:5432/postgres`
-   - `SUPABASE_URL=https://PROJECT_REF.supabase.co`
-   - `SUPABASE_ANON_KEY=...`
-   - `SUPABASE_JWT_SECRET=...`
-   - `SECRET_KEY=<generate-strong-64-char-random-string>`
-   - `AI_PROVIDER=openai` (or `gemini`, `openai_compatible`, or `rule_based`)
-   - `AI_API_KEY=<your-llm-key-optional>`
-   - `AI_MODEL=gpt-4o-mini` (or `gemini-2.0-flash`)
-4. Render verifies `/health` automatically before routing traffic.
+1. Push this repository to GitHub (the root [`render.yaml`](../render.yaml) configures both `momentum-api` and `momentum-web`).
+2. In [Render](https://render.com), click **New → Blueprint** and select this repository.
+3. Render automatically wires `SECRET_KEY`, `$PORT`, SPA rewrites (`/* -> /index.html`), `CORS_ORIGIN_REGEX`, `VITE_API_BASE_URL`, and public Supabase frontend config (`/api/v1/auth/config`).
+4. Enter only the **4 required backend secrets** when prompted:
+   - `DATABASE_URL` (`postgresql+psycopg://postgres:PASSWORD@db.PROJECT_REF.supabase.co:5432/postgres`)
+   - `SUPABASE_URL` (`https://PROJECT_REF.supabase.co`)
+   - `SUPABASE_ANON_KEY`
+   - `SUPABASE_JWT_SECRET`
+5. *(Optional)* In the `momentum-api` Render Dashboard:
+   - Add `AI_API_KEY` (and set `AI_PROVIDER` / `AI_MODEL` if not using OpenAI `gpt-4o-mini`); without `AI_API_KEY`, Momentum automatically uses its built-in rule-based insights engine.
+   - Add custom frontend domains to `CORS_ORIGINS` (comma-separated) if you attach a custom domain or rename `momentum-web`.
+6. Update **Supabase → Authentication → URL Configuration** with your deployed `https://momentum-web*.onrender.com` URL and `/dashboard`, `/reset-password` redirect URLs.
 
-### B. Deploy React Frontend to Vercel
+### B. Manual Render Setup (Without Blueprint)
+
+- **Backend (`Web Service` — Docker)**: Context `backend`, Dockerfile `backend/Dockerfile`, Health Check Path `/health`. Set `APP_ENV=production`, `ALLOW_LOCAL_DEV_AUTH=false`, `SECRET_KEY`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET`, and `CORS_ORIGINS=https://<your-frontend>.onrender.com`. (`$PORT` is detected automatically by `backend/Dockerfile`.)
+- **Frontend (`Static Site`)**: Root Directory `frontend`, Build Command `npm ci --include=dev && npm run build`, Publish Directory `dist`, Rewrite `/*` → `/index.html`. Set `VITE_API_BASE_URL=https://<your-backend>.onrender.com` (the app appends `/api/v1` and fetches public Supabase URL/anon key automatically, or you can set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` explicitly at build time).
+
+### C. Alternative: Deploy React Frontend to Vercel
 
 1. In [Vercel](https://vercel.com), click **Add New → Project** and import your GitHub repository.
 2. Set **Root Directory** to `frontend`.

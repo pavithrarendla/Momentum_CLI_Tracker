@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import List
@@ -46,6 +47,9 @@ class Settings(BaseModel):
             "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000",
         )
     )
+    cors_origin_regex_raw: str = Field(
+        default_factory=lambda: os.getenv("CORS_ORIGIN_REGEX", "").strip()
+    )
 
     # Supabase
     supabase_url: str = Field(default_factory=lambda: os.getenv("SUPABASE_URL", "").strip())
@@ -83,8 +87,28 @@ class Settings(BaseModel):
 
     @property
     def cors_origins(self) -> List[str]:
-        origins = [o.strip() for o in self.cors_origins_raw.split(",") if o.strip()]
+        origins = []
+        for raw in self.cors_origins_raw.split(","):
+            cleaned = raw.strip().rstrip("/")
+            if cleaned and "*" not in cleaned:
+                origins.append(cleaned)
         return origins
+
+    @property
+    def cors_origin_regex(self) -> str:
+        patterns = [r"^chrome-extension://[a-z]{32}$"]
+        for raw in self.cors_origins_raw.split(","):
+            cleaned = raw.strip().rstrip("/")
+            if not cleaned or "*" not in cleaned:
+                continue
+            if cleaned == "*":
+                patterns.append(r"^https?://[^/]+$")
+            else:
+                escaped = re.escape(cleaned).replace(r"\*", r"[^/]+")
+                patterns.append(f"^{escaped}$")
+        if self.cors_origin_regex_raw:
+            patterns.append(self.cors_origin_regex_raw)
+        return "|".join(f"(?:{pattern})" for pattern in patterns)
 
     @property
     def is_production(self) -> bool:

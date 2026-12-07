@@ -50,10 +50,18 @@ router = APIRouter(prefix="/auth", tags=["Authentication & Account"])
 
 @router.get("/config")
 def auth_config() -> Dict[str, Any]:
-    """Expose non-secret auth mode configuration to the frontend."""
+    """Expose non-secret auth mode and public Supabase client config to the frontend."""
     cfg = get_settings()
+    has_public_supabase = bool(
+        cfg.supabase_url
+        and "your-project-ref" not in cfg.supabase_url
+        and cfg.supabase_anon_key
+        and "your-supabase-anon" not in cfg.supabase_anon_key
+    )
     return {
         "supabase_configured": cfg.supabase_configured,
+        "supabase_url": cfg.supabase_url if has_public_supabase else "",
+        "supabase_anon_key": cfg.supabase_anon_key if has_public_supabase else "",
         "local_dev_auth_enabled": bool(cfg.allow_local_dev_auth and not cfg.is_production),
         "app_env": cfg.app_env,
     }
